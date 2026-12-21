@@ -244,7 +244,8 @@ function renderHome() {
       <p class="small">${esc(fmtLong(y))}</p></div>
       <button class="secondary" id="editY">Look at or change yesterday</button>`;
   } else if (yEntry) {
-    main = `<button class="huge" id="startY">Finish yesterday's check-in</button>`;
+    main = `<button class="huge" id="startY">Finish yesterday's check-in</button>
+            <button class="secondary" id="quickY">Hard day — quick check-in</button>`;
   } else {
     main = `<button class="huge" id="startY">Check in for yesterday<br><span style="font-weight:600;font-size:0.9em">${esc(fmtLong(y))}</span></button>
             <button class="secondary" id="quickY">Hard day — quick check-in</button>`;
@@ -284,7 +285,7 @@ function renderHome() {
     <p class="small center">Private: everything stays on this device.</p>
   `);
 
-  on('startY', () => startCheckin(y, 'full'));
+  on('startY', () => (yEntry ? openDay(y) : startCheckin(y, 'full')));
   on('quickY', () => startCheckin(y, 'quick'));
   on('editY', () => openDay(y));
   on('history', renderHistory);
@@ -317,7 +318,7 @@ function startCheckin(date, mode, startAt) {
 // Open a day: review it if it exists, otherwise start a new check-in
 function openDay(date) {
   const e = db.checkins[date];
-  if (!e) return startCheckin(date, 'full');
+  if (!e) return renderDayStart(date);
   startCheckin(date, e.quick ? 'quick' : 'full');
   if (e.complete) renderReview();
   else {
@@ -326,6 +327,21 @@ function openDay(date) {
     wiz.i = idx === -1 ? 0 : idx;
     renderStep();
   }
+}
+
+// For a day with nothing filled in yet: full check-in, or the quick "hard day" one
+function renderDayStart(date) {
+  show(`
+    <div class="date-banner">${esc(fmtLong(date))}</div>
+    <h2>How would you like to fill in this day?</h2>
+    <button class="huge" id="full">Full check-in</button>
+    <button class="secondary" id="quick">Hard day — quick check-in</button>
+    <p class="help">The quick check-in asks just 3 questions. You can add more detail later.</p>
+    <button class="plain" id="back">◀ Back</button>
+  `);
+  on('full', () => startCheckin(date, 'full'));
+  on('quick', () => startCheckin(date, 'quick'));
+  on('back', renderHistory);
 }
 
 // Save progress after every answer, so nothing is lost if the app is closed
