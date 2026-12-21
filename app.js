@@ -6,7 +6,7 @@
    Nothing is ever sent over the internet.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '2.0';
+const APP_VERSION = '2.2';
 
 /* ---------------------------------------------------------------------
    1. SAVING AND LOADING
@@ -410,8 +410,9 @@ function renderHome() {
     <button class="secondary" id="history">Fill in a different day</button>
     <div class="nav-row">
       <button class="plain" id="falls">Past falls</button>
-      <button class="plain" id="settings">Settings</button>
+      <button class="plain" id="trends">Trends</button>
     </div>
+    <button class="plain" id="settings">Settings and backup</button>
     ${backupNote}
     <p class="small center">Private: everything stays on this device.<br>Version ${APP_VERSION}</p>
   `);
@@ -424,6 +425,7 @@ function renderHome() {
   on('goBackup', renderSettings);
   on('recordFall', () => startFall({ onCancel: renderHome, onDone: renderHome }));
   on('falls', renderFalls);
+  on('trends', () => renderTrends()); // defined in trends.js, which loads after this file
 }
 
 /* ---------------------------------------------------------------------
