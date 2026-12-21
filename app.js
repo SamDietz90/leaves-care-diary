@@ -6,7 +6,7 @@
    Nothing is ever sent over the internet.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 
 /* ---------------------------------------------------------------------
    1. SAVING AND LOADING
@@ -168,6 +168,11 @@ const STEPS = {
                title: () => 'Did any of these happen?',
                help: () => 'Tap all that apply.' },
 
+  caregiver: { type: 'choice', key: 'caregiverDay', short: "Caregiver's day",
+               title: () => 'How was the day for you, the caregiver?',
+               help: () => 'Optional. This helps the care team understand how things are at home.',
+               options: [{ v: 0, label: 'Manageable' }, { v: 1, label: 'Hard' }, { v: 2, label: 'Very hard' }] },
+
   note:      { type: 'text', key: 'note', short: 'Note',
                title: () => 'Anything else to note?',
                help: () => 'Optional. You can tap the microphone on the keyboard to speak instead of typing.',
@@ -176,9 +181,18 @@ const STEPS = {
 
 const FULL_FLOW = ['overall', 'bathing', 'dressing', 'toilet', 'eating', 'walking', 'transfers',
   'energy', 'inBed', 'ate', 'drank', 'weight', 'breath', 'pain', 'sleep', 'confusion',
-  'accidents', 'swallowing', 'mood', 'newLoss', 'events', 'note'];
+  'accidents', 'swallowing', 'mood', 'newLoss', 'events', 'caregiver', 'note'];
 
-const QUICK_FLOW = ['overall', 'inBed', 'note'];
+// The short check-in, for days when there's no time or energy for the full one
+const SHORT_FLOW = ['overall', 'inBed', 'caregiver', 'note'];
+
+function isAnswered(entry, id) {
+  return getVal(entry, STEPS[id].key) !== undefined;
+}
+// True if only the short check-in questions were answered
+function isShortOnly(entry) {
+  return FULL_FLOW.every((id) => SHORT_FLOW.includes(id) || !isAnswered(entry, id));
+}
 
 /* Read or write a value inside an entry using a path like "adl.bathing" */
 function getVal(obj, path) {
@@ -225,8 +239,7 @@ function applySettings() {
 function dayStatus(date) {
   const e = db.checkins[date];
   if (!e) return { cls: 'missing', text: 'Not filled in' };
-  if (e.quick && e.complete) return { cls: 'ok', text: '✓ Hard day' };
-  if (e.complete) return { cls: 'ok', text: '✓ Done' };
+  if (e.complete) return { cls: 'ok', text: isShortOnly(e) ? '✓ Done (short)' : '✓ Done' };
   return { cls: 'partial', text: 'Partly done' };
 }
 
@@ -246,10 +259,10 @@ function renderHome() {
       <button class="secondary" id="editY">Look at or change yesterday</button>`;
   } else if (yEntry) {
     main = `<button class="huge" id="startY">Finish yesterday's check-in</button>
-            <button class="secondary" id="quickY">Hard day — quick check-in</button>`;
+            <button class="secondary" id="quickY">Short check-in (${SHORT_FLOW.length} questions)</button>`;
   } else {
     main = `<button class="huge" id="startY">Check in for yesterday<br><span style="font-weight:600;font-size:0.9em">${esc(fmtLong(y))}</span></button>
-            <button class="secondary" id="quickY">Hard day — quick check-in</button>`;
+            <button class="secondary" id="quickY">Short check-in (${SHORT_FLOW.length} questions)</button>`;
   }
 
   // Count missed days in the last 7 days (not counting today)
@@ -287,7 +300,7 @@ function renderHome() {
   `);
 
   on('startY', () => (yEntry ? openDay(y) : startCheckin(y, 'full')));
-  on('quickY', () => startCheckin(y, 'quick'));
+  on('quickY', () => startCheckin(y, 'short'));
   on('editY', () => openDay(y));
   on('history', renderHistory);
   on('settings', renderSettings);
@@ -303,14 +316,14 @@ let wiz = null; // the check-in currently being filled in
 function startCheckin(date, mode, startAt, exit) {
   const existing = db.checkins[date];
   const entry = existing ? JSON.parse(JSON.stringify(existing)) : { date: date };
-  // A finished day keeps its label (hard day or full) until it is saved again
-  if (!entry.complete) entry.quick = (mode === 'quick');
+  delete entry.quick; // no longer used (older versions had a "hard day" label)
   wiz = {
     exit: exit || renderHome,
-    detailFrom: null, // set while adding detail to a hard day
+    detailFrom: null, // set while answering more questions after a short check-in
+    editId: null,     // set while changing one answer from the review screen
     date: date,
     mode: mode,
-    flow: mode === 'quick' ? QUICK_FLOW : FULL_FLOW,
+    flow: mode === 'short' ? SHORT_FLOW : FULL_FLOW,
     i: startAt || 0,
     entry: entry,
     backToReview: false,
@@ -323,7 +336,8 @@ function startCheckin(date, mode, startAt, exit) {
 function openDay(date, exit) {
   const e = db.checkins[date];
   if (!e) return renderDayStart(date, exit);
-  startCheckin(date, e.quick ? 'quick' : 'full', 0, exit);
+  const mode = e.mode || (isShortOnly(e) ? 'short' : 'full');
+  startCheckin(date, mode, 0, exit);
   if (e.complete) renderReview();
   else {
     // jump to the first unanswered question
@@ -333,20 +347,20 @@ function openDay(date, exit) {
   }
 }
 
-// For a day with nothing filled in yet: full check-in, or the quick "hard day" one
+// For a day with nothing filled in yet: full check-in or short check-in
 function renderDayStart(date, exit) {
   exit = exit || renderHistory;
   show(`
     <div class="date-banner">${esc(fmtLong(date))}</div>
     <h2>How would you like to fill in this day?</h2>
     <button class="huge" id="full">Full check-in</button>
-    <button class="secondary" id="quick">Hard day — quick check-in</button>
-    <p class="help">The quick check-in asks just 3 questions. You can add more detail later.</p>
+    <button class="secondary" id="quick">Short check-in (${SHORT_FLOW.length} questions)</button>
+    <p class="help">For days when there's no time or energy for the full one. You can answer more questions afterwards.</p>
     <button class="plain" id="back">◀ Back</button>
   `);
   const backHere = () => renderDayStart(date, exit);
   on('full', () => startCheckin(date, 'full', 0, backHere));
-  on('quick', () => startCheckin(date, 'quick', 0, backHere));
+  on('quick', () => startCheckin(date, 'short', 0, backHere));
   on('back', exit);
 }
 
@@ -354,6 +368,7 @@ function renderDayStart(date, exit) {
 function saveDraft() {
   const e = wiz.entry;
   e.updatedAt = new Date().toISOString();
+  e.mode = wiz.mode;
   if (e.complete === undefined) e.complete = false;
   db.checkins[wiz.date] = e;
   saveData();
@@ -366,26 +381,28 @@ function nextStep() {
 }
 function prevStep() {
   if (wiz.backToReview) return renderReview();
-  // Adding detail to a hard day: Back from the first new question returns to the hard-day answers
-  if (wiz.detailFrom !== null && wiz.i <= wiz.detailFrom) return backToQuick();
+  // After a short check-in: Back from the first extra question returns to the answers screen
+  if (wiz.detailFrom !== null && wiz.i <= wiz.detailFrom) return backToShort();
   if (wiz.i === 0) return wiz.exit();
   wiz.i--;
   renderStep();
 }
 
 function renderStep() {
-  const id = wiz.flow[wiz.i];
+  const id = wiz.editId || wiz.flow[wiz.i];
   const s = STEPS[id];
   const d = wiz.date;
   const value = getVal(wiz.entry, s.key);
-  let title = s.title(d);
-  if (wiz.mode === 'quick' && id === 'note') title = 'Hard day — add a note if you like';
+  const title = s.title(d);
 
   const pct = Math.round(((wiz.i + 1) / wiz.flow.length) * 100);
+  const progress = wiz.editId
+    ? `<p class="progress">Changing one answer</p>`
+    : `<p class="progress">Question ${wiz.i + 1} of ${wiz.flow.length}</p>
+       <div class="progress-bar" aria-hidden="true"><div style="width:${pct}%"></div></div>`;
   const header = `
     <div class="date-banner">About ${esc(dayWord(d))}: ${esc(fmtLong(d))}</div>
-    <p class="progress">Question ${wiz.i + 1} of ${wiz.flow.length}</p>
-    <div class="progress-bar" aria-hidden="true"><div style="width:${pct}%"></div></div>
+    ${progress}
     <h2>${esc(title)}</h2>
     ${s.help ? `<p class="help">${esc(s.help(d))}</p>` : ''}`;
 
@@ -591,27 +608,25 @@ function answerText(id, entry) {
    --------------------------------------------------------------------- */
 function renderReview() {
   wiz.backToReview = false;
+  wiz.editId = null;
   const e = wiz.entry;
-  const rows = wiz.flow.map((id, idx) => `
+  // Show every answered question, plus all questions of the way this day is being filled in.
+  // Nothing that was answered is ever hidden.
+  const shown = FULL_FLOW.filter((id) => wiz.flow.includes(id) || isAnswered(e, id));
+  const rows = shown.map((id) => `
     <div class="review-row">
       <div><div class="label">${esc(STEPS[id].short)}</div><div class="value">${esc(answerText(id, e))}</div>
         ${e.comments && e.comments[id] ? `<div class="comment-line">✎ ${esc(e.comments[id])}</div>` : ''}</div>
-      <button class="secondary" data-i="${idx}" aria-label="Change ${esc(STEPS[id].short)}">Change</button>
+      <button class="secondary" data-id="${id}" aria-label="Change ${esc(STEPS[id].short)}">Change</button>
     </div>`).join('');
 
-  let switchMode = '';
-  if (wiz.mode === 'quick') {
-    switchMode = `<button class="plain" id="toFull">Add more detail (full check-in)</button>`;
-  } else if (e.quick) {
-    // This day is still saved as a hard day; offer the way back
-    switchMode = `<button class="plain" id="toQuick">Keep it as a hard day (quick check-in)</button>
-      <p class="small">Any extra answers you gave are kept either way.</p>`;
-  }
+  const switchMode = wiz.mode === 'short'
+    ? `<button class="secondary" id="toFull">Answer more questions</button>`
+    : '';
 
-  const heading = wiz.mode === 'quick' ? 'Hard day — check your answers' : 'Check your answers';
   show(`
     <div class="date-banner">About ${esc(dayWord(wiz.date))}: ${esc(fmtLong(wiz.date))}</div>
-    <h2>${heading}</h2>
+    <h2>Check your answers</h2>
     <button id="finish">Save and finish</button>
     ${switchMode}
     ${rows}
@@ -620,13 +635,13 @@ function renderReview() {
 
   app.querySelectorAll('.review-row button').forEach((btn) => {
     btn.addEventListener('click', () => {
-      wiz.i = Number(btn.dataset.i);
-      renderStep();
+      wiz.editId = btn.dataset.id;
       wiz.backToReview = true;
+      renderStep();
     });
   });
   on('toFull', () => {
-    // The day stays a "hard day" until the full check-in is saved
+    // Carry on with the rest of the questions; answers so far are kept
     wiz.mode = 'full';
     wiz.flow = FULL_FLOW;
     const idx = FULL_FLOW.findIndex((id) => getVal(wiz.entry, STEPS[id].key) === undefined);
@@ -634,9 +649,7 @@ function renderReview() {
     wiz.detailFrom = wiz.i;
     renderStep();
   });
-  on('toQuick', backToQuick);
   const finish = () => {
-    wiz.entry.quick = (wiz.mode === 'quick');
     wiz.entry.complete = true;
     saveDraft();
     renderSaved();
@@ -645,10 +658,10 @@ function renderReview() {
   on('finish2', finish);
 }
 
-// Switch from the full check-in back to the hard-day (quick) answers
-function backToQuick() {
-  wiz.mode = 'quick';
-  wiz.flow = QUICK_FLOW;
+// Return from the extra questions to the short check-in's answers screen
+function backToShort() {
+  wiz.mode = 'short';
+  wiz.flow = SHORT_FLOW;
   wiz.detailFrom = null;
   wiz.backToReview = false;
   renderReview();
