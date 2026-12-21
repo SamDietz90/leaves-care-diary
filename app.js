@@ -6,6 +6,7 @@
    Nothing is ever sent over the internet.
    ===================================================================== */
 'use strict';
+const APP_VERSION = '1.2';
 
 /* ---------------------------------------------------------------------
    1. SAVING AND LOADING
@@ -282,7 +283,7 @@ function renderHome() {
     <button class="secondary" id="history">Fill in a different day</button>
     <button class="plain" id="settings">Settings and backup</button>
     ${backupNote}
-    <p class="small center">Private: everything stays on this device.</p>
+    <p class="small center">Private: everything stays on this device.<br>Version ${APP_VERSION}</p>
   `);
 
   on('startY', () => (yEntry ? openDay(y) : startCheckin(y, 'full')));
