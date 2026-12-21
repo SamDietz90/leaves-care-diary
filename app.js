@@ -6,7 +6,7 @@
    Nothing is ever sent over the internet.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 
 /* ---------------------------------------------------------------------
    1. SAVING AND LOADING
@@ -299,12 +299,15 @@ function renderHome() {
    --------------------------------------------------------------------- */
 let wiz = null; // the check-in currently being filled in
 
-function startCheckin(date, mode, startAt) {
+// exit = the screen to return to when pressing Back on the first question
+function startCheckin(date, mode, startAt, exit) {
   const existing = db.checkins[date];
   const entry = existing ? JSON.parse(JSON.stringify(existing)) : { date: date };
-  if (mode === 'quick') entry.quick = true;
-  if (mode === 'full') entry.quick = false;
+  // A finished day keeps its label (hard day or full) until it is saved again
+  if (!entry.complete) entry.quick = (mode === 'quick');
   wiz = {
+    exit: exit || renderHome,
+    detailFrom: null, // set while adding detail to a hard day
     date: date,
     mode: mode,
     flow: mode === 'quick' ? QUICK_FLOW : FULL_FLOW,
@@ -317,10 +320,10 @@ function startCheckin(date, mode, startAt) {
 }
 
 // Open a day: review it if it exists, otherwise start a new check-in
-function openDay(date) {
+function openDay(date, exit) {
   const e = db.checkins[date];
-  if (!e) return renderDayStart(date);
-  startCheckin(date, e.quick ? 'quick' : 'full');
+  if (!e) return renderDayStart(date, exit);
+  startCheckin(date, e.quick ? 'quick' : 'full', 0, exit);
   if (e.complete) renderReview();
   else {
     // jump to the first unanswered question
@@ -331,7 +334,8 @@ function openDay(date) {
 }
 
 // For a day with nothing filled in yet: full check-in, or the quick "hard day" one
-function renderDayStart(date) {
+function renderDayStart(date, exit) {
+  exit = exit || renderHistory;
   show(`
     <div class="date-banner">${esc(fmtLong(date))}</div>
     <h2>How would you like to fill in this day?</h2>
@@ -340,9 +344,10 @@ function renderDayStart(date) {
     <p class="help">The quick check-in asks just 3 questions. You can add more detail later.</p>
     <button class="plain" id="back">◀ Back</button>
   `);
-  on('full', () => startCheckin(date, 'full'));
-  on('quick', () => startCheckin(date, 'quick'));
-  on('back', renderHistory);
+  const backHere = () => renderDayStart(date, exit);
+  on('full', () => startCheckin(date, 'full', 0, backHere));
+  on('quick', () => startCheckin(date, 'quick', 0, backHere));
+  on('back', exit);
 }
 
 // Save progress after every answer, so nothing is lost if the app is closed
@@ -361,7 +366,9 @@ function nextStep() {
 }
 function prevStep() {
   if (wiz.backToReview) return renderReview();
-  if (wiz.i === 0) return renderHome();
+  // Adding detail to a hard day: Back from the first new question returns to the hard-day answers
+  if (wiz.detailFrom !== null && wiz.i <= wiz.detailFrom) return backToQuick();
+  if (wiz.i === 0) return wiz.exit();
   wiz.i--;
   renderStep();
 }
@@ -410,7 +417,7 @@ function renderStep() {
   if (s.type === 'text') {
     body = `<textarea id="txt" aria-label="${esc(title)}">${esc(value || '')}</textarea>
       <button id="txtSave">Save and continue</button>
-      <button class="secondary" id="txtNone">${esc(s.noneLabel)}</button>`;
+      ${value ? '' : `<button class="secondary" id="txtNone">${esc(s.noneLabel)}</button>`}`;
     footer = `<div class="nav-row"><button class="plain" id="back">◀ Back</button></div>`;
   }
 
@@ -537,17 +544,23 @@ function renderReview() {
       <button class="secondary" data-i="${idx}" aria-label="Change ${esc(STEPS[id].short)}">Change</button>
     </div>`).join('');
 
-  const switchMode = wiz.mode === 'quick'
-    ? `<button class="plain" id="toFull">Add more detail (full check-in)</button>`
-    : '';
+  let switchMode = '';
+  if (wiz.mode === 'quick') {
+    switchMode = `<button class="plain" id="toFull">Add more detail (full check-in)</button>`;
+  } else if (e.quick) {
+    // This day is still saved as a hard day; offer the way back
+    switchMode = `<button class="plain" id="toQuick">Keep it as a hard day (quick check-in)</button>
+      <p class="small">Any extra answers you gave are kept either way.</p>`;
+  }
 
+  const heading = wiz.mode === 'quick' ? 'Hard day — check your answers' : 'Check your answers';
   show(`
     <div class="date-banner">About ${esc(dayWord(wiz.date))}: ${esc(fmtLong(wiz.date))}</div>
-    <h2>${e.complete ? 'Saved answers' : 'Check your answers'}</h2>
-    <button id="finish">${e.complete ? 'Done' : 'Save and finish'}</button>
-    ${rows}
+    <h2>${heading}</h2>
+    <button id="finish">Save and finish</button>
     ${switchMode}
-    <button id="finish2">${e.complete ? 'Done' : 'Save and finish'}</button>
+    ${rows}
+    <button id="finish2">Save and finish</button>
   `);
 
   app.querySelectorAll('.review-row button').forEach((btn) => {
@@ -558,21 +571,32 @@ function renderReview() {
     });
   });
   on('toFull', () => {
+    // The day stays a "hard day" until the full check-in is saved
     wiz.mode = 'full';
     wiz.flow = FULL_FLOW;
-    wiz.entry.quick = false;
     const idx = FULL_FLOW.findIndex((id) => getVal(wiz.entry, STEPS[id].key) === undefined);
     wiz.i = idx === -1 ? 0 : idx;
-    saveDraft();
+    wiz.detailFrom = wiz.i;
     renderStep();
   });
+  on('toQuick', backToQuick);
   const finish = () => {
+    wiz.entry.quick = (wiz.mode === 'quick');
     wiz.entry.complete = true;
     saveDraft();
     renderSaved();
   };
   on('finish', finish);
   on('finish2', finish);
+}
+
+// Switch from the full check-in back to the hard-day (quick) answers
+function backToQuick() {
+  wiz.mode = 'quick';
+  wiz.flow = QUICK_FLOW;
+  wiz.detailFrom = null;
+  wiz.backToReview = false;
+  renderReview();
 }
 
 function renderSaved() {
@@ -609,14 +633,14 @@ function renderHistory() {
     </div>
     <button class="plain" id="back2">◀ Back to start</button>
   `);
-  app.querySelectorAll('.day-list button').forEach((b) => b.addEventListener('click', () => openDay(b.dataset.d)));
+  app.querySelectorAll('.day-list button').forEach((b) => b.addEventListener('click', () => openDay(b.dataset.d, renderHistory)));
   on('back', renderHome);
   on('back2', renderHome);
   on('goDate', () => {
     const v = document.getElementById('otherDate').value;
     if (!v) return alert('Please pick a date first.');
     if (v > today()) return alert('That date is in the future.');
-    openDay(v);
+    openDay(v, renderHistory);
   });
 }
 
