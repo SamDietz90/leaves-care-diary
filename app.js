@@ -6,7 +6,7 @@
    Nothing is ever sent over the internet.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.6';
+const APP_VERSION = '2.0';
 
 /* ---------------------------------------------------------------------
    1. SAVING AND LOADING
@@ -175,6 +175,10 @@ const STEPS = {
                title: () => 'Did any of these happen?',
                help: () => 'Tap all that apply.' },
 
+  falls:     { type: 'fallsAsk', key: 'fallsAnswer', short: 'Falls',
+               title: (d) => `Any falls or near falls ${dayWord(d)}?`,
+               help: () => 'A near fall is when they almost fell, or caught themselves.' },
+
   caregiver: { type: 'choice', key: 'caregiverDay', short: "Caregiver's day",
                title: () => 'How was the day for you, the caregiver?',
                help: () => 'Optional. This helps the care team understand how things are at home.',
@@ -188,10 +192,112 @@ const STEPS = {
 
 const FULL_FLOW = ['overall', 'bathing', 'dressing', 'toilet', 'eating', 'walking', 'transfers',
   'energy', 'inBed', 'ate', 'drank', 'weight', 'breath', 'pain', 'sleep', 'confusion',
-  'accidents', 'swallowing', 'mood', 'newLoss', 'events', 'caregiver', 'note'];
+  'accidents', 'swallowing', 'mood', 'newLoss', 'events', 'falls', 'caregiver', 'note'];
 
 // The short check-in, for days when there's no time or energy for the full one
-const SHORT_FLOW = ['overall', 'inBed', 'caregiver', 'note'];
+const SHORT_FLOW = ['overall', 'inBed', 'falls', 'caregiver', 'note'];
+
+/* ---------------------------------------------------------------------
+   3b. FALL TRACKER QUESTIONS
+   Each fall or near fall is its own record in db.falls.
+   --------------------------------------------------------------------- */
+const PERIOD_OPTIONS = [
+  { v: 0, label: 'Morning (6 am to noon)' },
+  { v: 1, label: 'Afternoon (noon to 6 pm)' },
+  { v: 2, label: 'Evening (6 pm to 10 pm)' },
+  { v: 3, label: 'Night (10 pm to 6 am)' }
+];
+function periodOfHour(h) { return h >= 6 && h < 12 ? 0 : h >= 12 && h < 18 ? 1 : h >= 18 && h < 22 ? 2 : 3; }
+function nowHHMM() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function fmtTime(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm');
+}
+function fallWhenText(f) {
+  if (!f.date) return '— (not set)';
+  let t = fmtBanner(f.date);
+  if (f.time) t += ' at ' + fmtTime(f.time);
+  else if (f.period !== undefined) t += ', ' + PERIOD_OPTIONS[f.period].label.split(' (')[0].toLowerCase();
+  return t;
+}
+function fallKindWord(f) { return f.kind === 1 ? 'Near fall' : 'Fall'; }
+
+const FALL_STEPS = {
+  kind:     { type: 'choice', key: 'kind', short: 'Type',
+              title: () => 'What happened?',
+              options: [{ v: 0, label: 'A fall' }, { v: 1, label: 'A near fall — almost fell, or caught themselves' }] },
+  when:     { type: 'choice', key: 'whenPick', short: 'When',
+              title: () => 'When did it happen?',
+              options: [{ v: 0, label: 'Just now (in the last hour)' }, { v: 1, label: 'Earlier today' }, { v: 2, label: 'Yesterday' }, { v: 3, label: 'Another day' }],
+              onPick: (f, v) => {
+                if (v === 0) { f.date = today(); f.time = nowHHMM(); f.period = periodOfHour(new Date().getHours()); return; }
+                f.time = null;
+                delete f.period;
+                if (v === 1) f.date = today();
+                if (v === 2) f.date = yesterday();
+                if (v === 3) delete f.date;
+              },
+              display: fallWhenText },
+  otherDate:{ type: 'date', key: 'date', short: 'Date', title: () => 'Which day?' },
+  period:   { type: 'choice', key: 'period', short: 'Time of day',
+              title: () => 'About what time of day?', options: PERIOD_OPTIONS },
+  place:    { type: 'choice', key: 'place', short: 'Where',
+              title: () => 'Where did it happen?',
+              options: [{ v: 0, label: 'Bedroom' }, { v: 1, label: 'Bathroom' }, { v: 2, label: 'Kitchen' }, { v: 3, label: 'Living room' },
+                        { v: 4, label: 'Stairs or steps' }, { v: 5, label: 'Outside' }, { v: 6, label: 'Somewhere else' }] },
+  activity: { type: 'choice', key: 'activity', short: 'Doing',
+              title: () => 'What were they doing?',
+              options: [{ v: 0, label: 'Walking' }, { v: 1, label: 'Standing up or sitting down' }, { v: 2, label: 'Getting in or out of bed' },
+                        { v: 3, label: 'Using the toilet or bathing' }, { v: 4, label: 'Reaching or bending' }, { v: 5, label: 'Turning around' },
+                        { v: 6, label: 'Something else, or not sure' }] },
+  hurt:     { type: 'choice', key: 'hurt', short: 'Hurt',
+              title: () => 'Were they hurt?',
+              options: [{ v: 0, label: 'Not hurt' }, { v: 1, label: 'Minor — bruise, scrape or soreness' },
+                        { v: 2, label: 'Moderate — cut, bad bruise, or hit their head' }, { v: 3, label: 'Serious — possible broken bone or other serious injury' }] },
+  getUp:    { type: 'choice', key: 'getUp', short: 'Getting up',
+              title: () => 'Could they get up?',
+              options: [{ v: 0, label: 'Got up on their own' }, { v: 1, label: 'Needed help from someone' }, { v: 2, label: "Couldn't get up — needed emergency help" }] },
+  care:     { type: 'choice', key: 'care', short: 'Medical care',
+              title: () => 'Did they get medical care?',
+              help: () => 'Choose the most that happened.',
+              options: [{ v: 0, label: 'No' }, { v: 1, label: 'Called or saw a doctor or nurse' }, { v: 2, label: 'Paramedics or an ambulance came' },
+                        { v: 3, label: 'Went to the emergency room (ER)' }, { v: 4, label: 'Stayed in the hospital' }] },
+  note:     { type: 'text', key: 'note', short: 'Note',
+              title: () => 'Anything else about it?',
+              help: () => 'Optional. For example: felt dizzy first, tripped on a rug, wasn\'t using the walker.',
+              noneLabel: 'Nothing to add' }
+};
+
+// Which fall questions to ask depends on earlier answers
+function fallFlow(f) {
+  const flow = ['kind'];
+  if (!f.presetDate) {
+    flow.push('when');
+    if (f.whenPick === 3) flow.push('otherDate');
+  }
+  if (f.presetDate || (f.whenPick !== undefined && f.whenPick !== 0)) flow.push('period');
+  flow.push('place', 'activity');
+  if (f.kind !== 1) flow.push('hurt', 'getUp', 'care'); // not asked for near falls
+  flow.push('note');
+  return flow;
+}
+
+function fallsOn(date) {
+  return db.falls.filter((f) => f.date === date).sort(fallOrder);
+}
+function fallOrder(a, b) {
+  const ka = (a.date || '') + (a.time || String(a.period ?? 9));
+  const kb = (b.date || '') + (b.time || String(b.period ?? 9));
+  return ka < kb ? -1 : ka > kb ? 1 : 0;
+}
+function fallCountText(list) {
+  const falls = list.filter((f) => f.kind !== 1).length;
+  const near = list.filter((f) => f.kind === 1).length;
+  const parts = [];
+  if (falls) parts.push(falls + (falls === 1 ? ' fall' : ' falls'));
+  if (near) parts.push(near + (near === 1 ? ' near fall' : ' near falls'));
+  return parts.join(', ') || 'none';
+}
 
 function isAnswered(entry, id) {
   return getVal(entry, STEPS[id].key) !== undefined;
@@ -300,8 +406,12 @@ function renderHome() {
     <h1>Daily Care Diary</h1>
     ${main}
     ${missedNote}
+    <button class="secondary" id="recordFall">Record a fall or near fall</button>
     <button class="secondary" id="history">Fill in a different day</button>
-    <button class="plain" id="settings">Settings and backup</button>
+    <div class="nav-row">
+      <button class="plain" id="falls">Past falls</button>
+      <button class="plain" id="settings">Settings</button>
+    </div>
     ${backupNote}
     <p class="small center">Private: everything stays on this device.<br>Version ${APP_VERSION}</p>
   `);
@@ -312,6 +422,8 @@ function renderHome() {
   on('history', renderHistory);
   on('settings', renderSettings);
   on('goBackup', renderSettings);
+  on('recordFall', () => startFall({ onCancel: renderHome, onDone: renderHome }));
+  on('falls', renderFalls);
 }
 
 /* ---------------------------------------------------------------------
@@ -325,6 +437,8 @@ function startCheckin(date, mode, startAt, exit) {
   const entry = existing ? JSON.parse(JSON.stringify(existing)) : { date: date };
   delete entry.quick; // no longer used (older versions had a "hard day" label)
   wiz = {
+    kind: 'checkin',
+    steps: STEPS,
     exit: exit || renderHome,
     detailFrom: null, // set while answering more questions after a short check-in
     editId: null,     // set while changing one answer from the review screen
@@ -373,6 +487,7 @@ function renderDayStart(date, exit) {
 
 // Save progress after every answer, so nothing is lost if the app is closed
 function saveDraft() {
+  if (wiz.kind === 'fall') return saveFallDraft();
   const e = wiz.entry;
   e.updatedAt = new Date().toISOString();
   e.mode = wiz.mode;
@@ -382,12 +497,22 @@ function saveDraft() {
 }
 
 function nextStep() {
+  if (wiz.kind === 'fall') {
+    wiz.flow = fallFlow(wiz.entry);
+    // Changing "when" from the review screen: ask only the follow-up date/time questions
+    if (wiz.editGroup) {
+      wiz.i++;
+      if (['otherDate', 'period'].includes(wiz.flow[wiz.i])) return renderStep();
+      wiz.editGroup = false;
+      return renderReview();
+    }
+  }
   if (wiz.backToReview || wiz.i >= wiz.flow.length - 1) return renderReview();
   wiz.i++;
   renderStep();
 }
 function prevStep() {
-  if (wiz.backToReview) return renderReview();
+  if (wiz.backToReview || wiz.editGroup) { wiz.editGroup = false; return renderReview(); }
   // After a short check-in: Back from the first extra question returns to the answers screen
   if (wiz.detailFrom !== null && wiz.i <= wiz.detailFrom) return backToShort();
   if (wiz.i === 0) return wiz.exit();
@@ -397,7 +522,7 @@ function prevStep() {
 
 function renderStep() {
   const id = wiz.editId || wiz.flow[wiz.i];
-  const s = STEPS[id];
+  const s = wiz.steps[id];
   const d = wiz.date;
   const value = getVal(wiz.entry, s.key);
   const title = s.title(d);
@@ -407,8 +532,11 @@ function renderStep() {
     ? `<p class="progress">Changing one answer</p>`
     : `<div class="progress-line"><span class="progress">Question ${wiz.i + 1} of ${wiz.flow.length}</span>
        <div class="progress-bar" aria-hidden="true"><div style="width:${pct}%"></div></div></div>`;
+  const banner = wiz.kind === 'fall'
+    ? `Recording a ${fallKindWord(wiz.entry).toLowerCase()}${wiz.entry.date ? ': ' + fmtBanner(wiz.entry.date) : ''}`
+    : `About ${dayWord(d)}: ${fmtBanner(d)}`;
   const header = `
-    <div class="date-banner">About ${esc(dayWord(d))}: ${esc(fmtBanner(d))}</div>
+    <div class="date-banner">${esc(banner)}</div>
     ${progress}
     <h2>${esc(title)}</h2>
     ${s.help ? `<p class="help">${esc(s.help(d))}</p>` : ''}`;
@@ -466,6 +594,29 @@ function renderStep() {
     footer = `<div class="nav-row"><button class="plain" id="back">◀ Back</button><button id="evDone">Next ▶</button></div>`;
   }
 
+  if (s.type === 'date') {
+    body = `<input type="date" id="dateIn" max="${today()}" value="${esc(value || '')}" aria-label="Date">
+      <p class="help" id="dateErr" role="alert"></p>
+      <button id="dateSave">Next ▶</button>`;
+    footer = `<div class="nav-row"><button class="plain" id="back">◀ Back</button></div>`;
+  }
+
+  if (s.type === 'fallsAsk') {
+    const list = fallsOn(d);
+    if (list.length) {
+      body = `<div class="card"><p><strong>Recorded for this day:</strong></p>${list.map((f) =>
+          `<p>• ${esc(fallKindWord(f))}${f.time ? ' at ' + esc(fmtTime(f.time)) : f.period !== undefined ? ', ' + esc(PERIOD_OPTIONS[f.period].label.split(' (')[0].toLowerCase()) : ''}${f.place !== undefined ? ' — ' + esc(FALL_STEPS.place.options[f.place].label.toLowerCase()) : ''}${f.complete ? '' : ' (not finished)'}</p>`).join('')}</div>
+        <button class="secondary" id="addFall">Record another fall</button>
+        <button class="secondary" id="addNear">Record another near fall</button>`;
+      footer = `<div class="nav-row"><button class="plain" id="back">◀ Back</button><button id="fallsNext">Next ▶</button></div>`;
+    } else {
+      body = `<button class="choice${value === 0 ? ' selected' : ''}" id="noFalls">No falls or near falls</button>
+        <button class="secondary" id="addFall">Yes — record a fall</button>
+        <button class="secondary" id="addNear">Yes — record a near fall</button>`;
+      footer = `<div class="nav-row"><button class="plain" id="back">◀ Back</button><button class="plain" id="skip">Not sure / skip</button></div>`;
+    }
+  }
+
   show(header + commentArea + body + footer);
 
   on('back', () => { keepTyping(); prevStep(); });
@@ -487,6 +638,7 @@ function renderStep() {
         if (wiz.busy) return; // ignore accidental double taps
         wiz.busy = true;
         setVal(wiz.entry, s.key, Number(btn.dataset.v));
+        if (s.onPick) s.onPick(wiz.entry, Number(btn.dataset.v));
         saveDraft();
         app.querySelectorAll('.choice').forEach((b) => { b.classList.remove('selected'); b.setAttribute('aria-pressed', 'false'); });
         btn.classList.add('selected');
@@ -502,6 +654,38 @@ function renderStep() {
       });
     });
     on('skip', nextStep);
+  }
+
+  // --- Date picker (falls)
+  if (s.type === 'date') {
+    on('dateSave', () => {
+      const v = document.getElementById('dateIn').value;
+      if (!v || v > today()) {
+        document.getElementById('dateErr').textContent = 'Please pick a date (not in the future).';
+        return;
+      }
+      setVal(wiz.entry, s.key, v);
+      saveDraft();
+      nextStep();
+    });
+  }
+
+  // --- Falls question in the check-in
+  if (s.type === 'fallsAsk') {
+    on('noFalls', () => { setVal(wiz.entry, s.key, 0); saveDraft(); nextStep(); });
+    on('skip', nextStep);
+    on('fallsNext', () => { setVal(wiz.entry, s.key, 1); saveDraft(); nextStep(); });
+    const recordFrom = (kind) => {
+      const parent = wiz;
+      startFall({
+        presetDate: d, kind: kind,
+        onCancel: () => { wiz = parent; renderStep(); },
+        onDone: () => { wiz = parent; setVal(wiz.entry, 'fallsAnswer', 1); saveDraft(); renderStep(); },
+        doneLabel: 'Back to the check-in'
+      });
+    };
+    on('addFall', () => recordFrom(0));
+    on('addNear', () => recordFrom(1));
   }
 
   // --- Weight
@@ -592,9 +776,17 @@ function wireComment(stepId) {
 }
 
 /* Turn a stored answer back into words */
-function answerText(id, entry) {
-  const s = STEPS[id];
+function answerText(id, entry, steps) {
+  const s = (steps || STEPS)[id];
   const v = getVal(entry, s.key);
+  if (s.display) return s.display(entry);
+  if (s.type === 'fallsAsk') {
+    const list = fallsOn(entry.date);
+    if (list.length) return fallCountText(list);
+    if (v === undefined) return '— (skipped)';
+    return 'No falls or near falls';
+  }
+  if (s.type === 'date') return v ? fmtBanner(v) : '— (not set)';
   if (s.type === 'choice') {
     if (v === undefined) return '— (skipped)';
     const o = s.options.find((x) => x.v === v);
@@ -622,6 +814,7 @@ function answerText(id, entry) {
    7. REVIEW SCREEN (check answers, change any, then save)
    --------------------------------------------------------------------- */
 function renderReview() {
+  if (wiz.kind === 'fall') return renderFallReview();
   wiz.backToReview = false;
   wiz.editId = null;
   const e = wiz.entry;
@@ -695,6 +888,148 @@ function renderSaved() {
 }
 
 /* ---------------------------------------------------------------------
+   7b. FALL TRACKER: start, save, review, list
+   --------------------------------------------------------------------- */
+function newId() {
+  return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+// opts: presetDate, kind, existing (a saved fall to edit), onDone, onCancel, doneLabel
+function startFall(opts) {
+  const f = opts.existing
+    ? JSON.parse(JSON.stringify(opts.existing))
+    : { id: newId(), createdAt: new Date().toISOString(), complete: false };
+  if (opts.presetDate && !opts.existing) { f.presetDate = true; f.date = opts.presetDate; }
+  if (opts.kind !== undefined && !opts.existing) f.kind = opts.kind;
+  wiz = {
+    kind: 'fall',
+    steps: FALL_STEPS,
+    entry: f,
+    flow: fallFlow(f),
+    i: (f.kind !== undefined && !opts.existing) ? 1 : 0, // skip "what happened?" if already known
+    exit: opts.onCancel || renderHome,
+    onDone: opts.onDone || renderHome,
+    doneLabel: opts.doneLabel || 'Back to start',
+    detailFrom: null, editId: null, editGroup: false, backToReview: false, busy: false
+  };
+  if (opts.existing) renderFallReview();
+  else renderStep();
+}
+
+function saveFallDraft() {
+  const f = wiz.entry;
+  f.updatedAt = new Date().toISOString();
+  const idx = db.falls.findIndex((x) => x.id === f.id);
+  if (idx === -1) db.falls.push(f); else db.falls[idx] = f;
+  saveData();
+}
+
+function renderFallReview() {
+  wiz.backToReview = false;
+  wiz.editId = null;
+  wiz.editGroup = false;
+  const f = wiz.entry;
+  wiz.flow = fallFlow(f);
+  // "When" is one row that covers the day and the time
+  const ids = ['kind', 'when'].concat(wiz.flow.filter((id) => !['kind', 'when', 'otherDate', 'period'].includes(id)));
+  const rows = ids.map((id) => `
+    <div class="review-row">
+      <div><div class="label">${esc(FALL_STEPS[id].short)}</div><div class="value">${esc(answerText(id, f, FALL_STEPS))}</div>
+        ${f.comments && f.comments[id] ? `<div class="comment-line">✎ ${esc(f.comments[id])}</div>` : ''}</div>
+      <button class="secondary" data-id="${id}" aria-label="Change ${esc(FALL_STEPS[id].short)}">Change</button>
+    </div>`).join('');
+
+  show(`
+    <div class="date-banner">${esc(fallKindWord(f))}</div>
+    <h2>Check the details</h2>
+    <button id="finish">Save</button>
+    ${rows}
+    <button id="finish2">Save</button>
+    <button class="plain" id="delFall">Delete this record</button>
+  `);
+
+  app.querySelectorAll('.review-row button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      if (id === 'when') {
+        // Re-ask the date/time questions, then come back here
+        const start = wiz.flow.includes('when') ? 'when' : 'period';
+        wiz.i = wiz.flow.indexOf(start);
+        wiz.editGroup = true;
+      } else if (id === 'kind') {
+        // Fall <-> near fall changes which questions apply: go through the rest again
+        wiz.i = 0;
+      } else {
+        wiz.editId = id;
+        wiz.backToReview = true;
+      }
+      renderStep();
+    });
+  });
+  const finish = () => {
+    if (!f.date) { alert('Please set when it happened first (tap “Change” next to When).'); return; }
+    f.complete = true;
+    saveFallDraft();
+    renderFallSaved();
+  };
+  on('finish', finish);
+  on('finish2', finish);
+  on('delFall', () => {
+    if (!confirm('Delete this ' + fallKindWord(f).toLowerCase() + ' record? This cannot be undone.')) return;
+    db.falls = db.falls.filter((x) => x.id !== f.id);
+    saveData();
+    const done = wiz.exit;
+    wiz = null;
+    done();
+  });
+}
+
+function renderFallSaved() {
+  const f = wiz.entry;
+  const onDone = wiz.onDone;
+  const label = wiz.doneLabel;
+  show(`
+    <p class="big-check" aria-hidden="true">✓</p>
+    <h1 class="center">Saved</h1>
+    <p class="center">${esc(fallKindWord(f))} on ${esc(fallWhenText(f))} is saved on this device.</p>
+    <button class="huge" id="done">${esc(label)}</button>
+    <button class="secondary" id="list">See all falls</button>
+  `);
+  on('done', () => onDone());
+  on('list', renderFalls);
+}
+
+function renderFalls() {
+  wiz = null;
+  const list = db.falls.slice().sort(fallOrder).reverse();
+  const since = addDays(today(), -30);
+  const recent = list.filter((f) => f.date && f.date > since && f.complete);
+  const rows = list.map((f) => {
+    const bits = [];
+    if (f.place !== undefined) bits.push(FALL_STEPS.place.options[f.place].label);
+    if (f.hurt !== undefined && f.kind !== 1) bits.push(f.hurt === 0 ? 'not hurt' : FALL_STEPS.hurt.options[f.hurt].label.split(' —')[0].toLowerCase() + ' injury');
+    return `<button data-id="${esc(f.id)}"><span><strong>${esc(fallKindWord(f))}</strong> · ${esc(fallWhenText(f))}<br>
+      <span class="small">${esc(bits.join(' · '))}</span></span>
+      <span class="status ${f.complete ? 'ok' : 'partial'}">${f.complete ? '' : 'Not finished'}</span></button>`;
+  }).join('');
+  show(`
+    <h1>Falls and near falls</h1>
+    <button class="plain" id="back">◀ Back to start</button>
+    <button id="record">Record a fall or near fall</button>
+    <p><strong>Last 30 days:</strong> ${esc(fallCountText(recent))}</p>
+    ${list.length ? `<p class="small">Tap one to look at or change it.</p><div class="day-list">${rows}</div>` : '<p>No falls recorded yet.</p>'}
+    ${list.length > 4 ? '<button class="plain" id="back2">◀ Back to start</button>' : ''}
+  `);
+  on('back', renderHome);
+  on('back2', renderHome);
+  on('record', () => startFall({ onCancel: renderFalls, onDone: renderFalls, doneLabel: 'Back to the falls list' }));
+  app.querySelectorAll('.day-list button').forEach((b) => b.addEventListener('click', () => {
+    const f = db.falls.find((x) => x.id === b.dataset.id);
+    startFall({ existing: f, onCancel: renderFalls, onDone: renderFalls, doneLabel: 'Back to the falls list' });
+  }));
+}
+
+/* ---------------------------------------------------------------------
    8. FILL IN A DIFFERENT DAY
    --------------------------------------------------------------------- */
 function renderHistory() {
@@ -743,7 +1078,7 @@ function renderSettings() {
 
     <h2>Backup</h2>
     <p>The diary is stored only on this device. If the phone is lost or broken, the diary is lost too — unless you have a backup file.</p>
-    <p class="small">Days saved: ${count}. Last backup: ${last ? esc(fmtLong(last)) : 'never'}.</p>
+    <p class="small">Days saved: ${count}. Falls recorded: ${db.falls.length}. Last backup: ${last ? esc(fmtLong(last)) : 'never'}.</p>
     <button id="backupShare">Save a backup (email, Google Drive…)</button>
     <button class="secondary" id="backupDownload">Save a backup to this device's Downloads</button>
     <p class="small">Tip: email the backup file to yourself, or save it to Google Drive, so a copy exists off the phone. The file contains private health information — only send it somewhere you trust.</p>
@@ -832,8 +1167,11 @@ function restoreFromFile(ev) {
       if (!mine) { db.checkins[date] = e; added++; }
       else if ((e.updatedAt || '') > (mine.updatedAt || '')) { db.checkins[date] = e; updated++; }
     }
-    const haveFall = new Set(db.falls.map((x) => x.id));
-    for (const fall of (data.falls || [])) if (!haveFall.has(fall.id)) db.falls.push(fall);
+    for (const fall of (data.falls || [])) {
+      const idx = db.falls.findIndex((x) => x.id === fall.id);
+      if (idx === -1) db.falls.push(fall);
+      else if ((fall.updatedAt || '') > (db.falls[idx].updatedAt || '')) db.falls[idx] = fall;
+    }
 
     saveData();
     alert(`Done. ${added} day(s) added, ${updated} day(s) updated.`);
