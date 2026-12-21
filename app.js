@@ -6,7 +6,7 @@
    Nothing is ever sent over the internet.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 
 /* ---------------------------------------------------------------------
    1. SAVING AND LOADING
@@ -75,6 +75,13 @@ function fmtLong(s) {
 }
 function fmtShort(s) {
   return parseYmd(s).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', year: 'numeric' });
+}
+// Short date for the top of question screens, e.g. "Sun, Dec 20" (year added if not this year)
+function fmtBanner(s) {
+  const d = parseYmd(s);
+  const opts = { weekday: 'short', month: 'short', day: 'numeric' };
+  if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+  return d.toLocaleDateString('en-US', opts);
 }
 function dayWord(s) {
   if (s === yesterday()) return 'yesterday';
@@ -398,10 +405,10 @@ function renderStep() {
   const pct = Math.round(((wiz.i + 1) / wiz.flow.length) * 100);
   const progress = wiz.editId
     ? `<p class="progress">Changing one answer</p>`
-    : `<p class="progress">Question ${wiz.i + 1} of ${wiz.flow.length}</p>
-       <div class="progress-bar" aria-hidden="true"><div style="width:${pct}%"></div></div>`;
+    : `<div class="progress-line"><span class="progress">Question ${wiz.i + 1} of ${wiz.flow.length}</span>
+       <div class="progress-bar" aria-hidden="true"><div style="width:${pct}%"></div></div></div>`;
   const header = `
-    <div class="date-banner">About ${esc(dayWord(d))}: ${esc(fmtLong(d))}</div>
+    <div class="date-banner">About ${esc(dayWord(d))}: ${esc(fmtBanner(d))}</div>
     ${progress}
     <h2>${esc(title)}</h2>
     ${s.help ? `<p class="help">${esc(s.help(d))}</p>` : ''}`;
@@ -454,11 +461,9 @@ function renderStep() {
     body = EVENT_OPTIONS.map((o) =>
       `<button class="choice toggle${ev[o.key] ? ' selected' : ''}" data-k="${o.key}" aria-pressed="${!!ev[o.key]}">${esc(o.label)}</button>`
     ).join('') + `
-      <label class="field" for="evNote">Details (optional)</label>
-      <textarea id="evNote" placeholder="For example: ER for a fall, new pain medicine">${esc(wiz.entry.eventsNote || '')}</textarea>
-      <button id="evDone">Done — continue</button>
+      ${wiz.entry.eventsNote ? detailsBox(wiz.entry.eventsNote) : '<button class="secondary comment-btn" id="addEvNote">✎ Add details</button>'}
       <button class="secondary" id="evNone">None of these</button>`;
-    footer = `<div class="nav-row"><button class="plain" id="back">◀ Back</button></div>`;
+    footer = `<div class="nav-row"><button class="plain" id="back">◀ Back</button><button id="evDone">Next ▶</button></div>`;
   }
 
   show(header + commentArea + body + footer);
@@ -532,9 +537,14 @@ function renderStep() {
         saveDraft();
       });
     });
+    on('addEvNote', () => {
+      document.getElementById('addEvNote').outerHTML = detailsBox('');
+      document.getElementById('evNote').focus();
+    });
     on('evDone', () => {
       if (!wiz.entry.events) wiz.entry.events = {};
-      wiz.entry.eventsNote = document.getElementById('evNote').value.trim();
+      const n = document.getElementById('evNote');
+      if (n) wiz.entry.eventsNote = n.value.trim();
       saveDraft();
       nextStep();
     });
@@ -548,6 +558,11 @@ function renderStep() {
     const n = document.getElementById('evNote');
     if (n && n.value.trim()) { wiz.entry.eventsNote = n.value.trim(); saveDraft(); }
   }
+}
+
+function detailsBox(text) {
+  return `<label class="field" for="evNote">Details (optional)</label>
+    <textarea id="evNote" class="comment" placeholder="For example: ER for a fall, new pain medicine">${esc(text)}</textarea>`;
 }
 
 /* ----- Comments on individual questions (stored in entry.comments) ----- */

@@ -164,3 +164,26 @@ button.comment-btn { min-height: 2.8rem; font-size: 1rem; width: auto; padding: 
 textarea.comment { min-height: 4.5rem; }
 .comment-wrap { margin-bottom: 0.6rem; }
 .comment-line { font-style: italic; margin-top: 0.2rem; }
+
+/* ===== Normal ("Large") setting: tighter, so a question fits on one screen =====
+   Extra large keeps the roomier sizes above. */
+html:not(.large) { font-size: 18px; }
+html:not(.large) main { padding: 0.5rem 0.8rem 1.5rem; }
+html:not(.large) .date-banner { padding: 0.3rem 0.7rem; margin-bottom: 0.3rem; font-size: 0.95rem; }
+html:not(.large) h1 { font-size: 1.45rem; margin: 0.3rem 0 0.6rem; }
+html:not(.large) h2 { font-size: 1.25rem; margin: 0.3rem 0 0.2rem; }
+html:not(.large) .help { font-size: 0.95rem; margin: 0.15rem 0 0.3rem; line-height: 1.3; }
+html:not(.large) button { min-height: 2.75rem; margin: 0.4rem 0; padding: 0.4rem 0.9rem; font-size: 1.05rem; }
+html:not(.large) button.huge { min-height: 4.2rem; font-size: 1.2rem; }
+html:not(.large) .choice { padding-left: 2.8rem; line-height: 1.25; }
+html:not(.large) .choice::before { width: 1.25rem; height: 1.25rem; margin-top: -0.625rem; left: 0.75rem; }
+html:not(.large) button.comment-btn { min-height: 2.4rem; margin: 0.1rem 0 0.3rem; font-size: 0.95rem; }
+html:not(.large) .nav-row { margin-top: 0.4rem; }
+html:not(.large) textarea { min-height: 4.5rem; }
+html:not(.large) textarea.comment { min-height: 3.4rem; }
+html:not(.large) label.field { margin-top: 0.4rem; }
+
+/* Progress text and bar on one line */
+.progress-line { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.3rem; }
+.progress-line .progress { white-space: nowrap; margin: 0; }
+.progress-line .progress-bar { flex: 1; margin: 0; }
