@@ -158,3 +158,9 @@ label.field { display: block; font-weight: 700; margin-top: 0.8rem; }
 
 /* Headings get focus for screen readers when a new screen opens; no visible box needed */
 h1:focus, h2:focus { outline: none; }
+
+/* Comments on individual questions */
+button.comment-btn { min-height: 2.8rem; font-size: 1rem; width: auto; padding: 0.4rem 1rem; margin: 0.2rem 0 0.6rem; }
+textarea.comment { min-height: 4.5rem; }
+.comment-wrap { margin-bottom: 0.6rem; }
+.comment-line { font-style: italic; margin-top: 0.2rem; }

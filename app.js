@@ -6,7 +6,7 @@
    Nothing is ever sent over the internet.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 
 /* ---------------------------------------------------------------------
    1. SAVING AND LOADING
@@ -392,6 +392,17 @@ function renderStep() {
   let body = '';
   let footer = '';
 
+  // Optional comment for tap-answer questions and weight
+  const canComment = (s.type === 'choice' || s.type === 'number');
+  const existingComment = getComment(id);
+  wiz.commenting = !!existingComment;
+  let commentArea = '';
+  if (canComment) {
+    commentArea = existingComment
+      ? commentBox(existingComment, s)
+      : `<button class="secondary comment-btn" id="addCmt">✎ Add a comment</button>`;
+  }
+
   if (s.type === 'choice') {
     body = s.options.map((o) =>
       `<button class="choice${value === o.v ? ' selected' : ''}" data-v="${o.v}" aria-pressed="${value === o.v}">${esc(o.label)}</button>`
@@ -433,9 +444,19 @@ function renderStep() {
     footer = `<div class="nav-row"><button class="plain" id="back">◀ Back</button></div>`;
   }
 
-  show(header + body + footer);
+  show(header + commentArea + body + footer);
 
   on('back', () => { keepTyping(); prevStep(); });
+
+  if (canComment) {
+    wireComment(id);
+    on('addCmt', () => {
+      document.getElementById('addCmt').outerHTML = commentBox('', s);
+      wiz.commenting = true;
+      wireComment(id);
+      document.getElementById('cmt').focus();
+    });
+  }
 
   // --- Choice questions: tap an answer and it moves on by itself
   if (s.type === 'choice') {
@@ -448,6 +469,13 @@ function renderStep() {
         app.querySelectorAll('.choice').forEach((b) => { b.classList.remove('selected'); b.setAttribute('aria-pressed', 'false'); });
         btn.classList.add('selected');
         btn.setAttribute('aria-pressed', 'true');
+        if (wiz.commenting) {
+          // Stay on this question so they can finish the comment
+          wiz.busy = false;
+          const skip = document.getElementById('skip');
+          if (skip) skip.textContent = 'Next ▶';
+          return;
+        }
         setTimeout(() => { wiz.busy = false; nextStep(); }, 350);
       });
     });
@@ -505,6 +533,32 @@ function renderStep() {
   }
 }
 
+/* ----- Comments on individual questions (stored in entry.comments) ----- */
+function getComment(stepId) {
+  return (wiz.entry.comments && wiz.entry.comments[stepId]) || '';
+}
+function setComment(stepId, text) {
+  const v = text.trim();
+  if (!wiz.entry.comments) wiz.entry.comments = {};
+  if (v) wiz.entry.comments[stepId] = v;
+  else delete wiz.entry.comments[stepId];
+  saveDraft();
+}
+function commentBox(text, s) {
+  const hint = s.type === 'number'
+    ? 'Tap “Save weight” when done.'
+    : 'Tap an answer, then tap “Next ▶” at the bottom.';
+  return `<div class="comment-wrap">
+      <label class="field" for="cmt">Comment (optional)</label>
+      <textarea id="cmt" class="comment" placeholder="For example: what “some help” meant">${esc(text)}</textarea>
+      <p class="small">${hint}</p>
+    </div>`;
+}
+function wireComment(stepId) {
+  const t = document.getElementById('cmt');
+  if (t) t.addEventListener('input', () => setComment(stepId, t.value));
+}
+
 /* Turn a stored answer back into words */
 function answerText(id, entry) {
   const s = STEPS[id];
@@ -540,7 +594,8 @@ function renderReview() {
   const e = wiz.entry;
   const rows = wiz.flow.map((id, idx) => `
     <div class="review-row">
-      <div><div class="label">${esc(STEPS[id].short)}</div><div class="value">${esc(answerText(id, e))}</div></div>
+      <div><div class="label">${esc(STEPS[id].short)}</div><div class="value">${esc(answerText(id, e))}</div>
+        ${e.comments && e.comments[id] ? `<div class="comment-line">✎ ${esc(e.comments[id])}</div>` : ''}</div>
       <button class="secondary" data-i="${idx}" aria-label="Change ${esc(STEPS[id].short)}">Change</button>
     </div>`).join('');
 
