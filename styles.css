@@ -214,3 +214,32 @@ details.numbers th, details.numbers td { border-bottom: 1px solid #ccc; padding:
 .example-banner { background: #fff4d6; border: 3px dashed #8a5a00; border-radius: 0.6rem; padding: 0.5rem 0.7rem; font-weight: 800; margin: 0.4rem 0; }
 .seg button { font-size: 0.95rem; padding: 0.3rem 0.2rem; white-space: nowrap; }
 details.numbers td:not(:first-child), details.numbers th:not(:first-child) { white-space: nowrap; }
+
+/* ===== Doctor Summary ===== */
+input.text-in { font: inherit; font-size: 1.1rem; width: 100%; padding: 0.5rem; border: 3px solid #000; border-radius: 0.6rem; }
+.summary { font-size: 0.95rem; line-height: 1.35; }
+.summary header { border-bottom: 3px solid #000; margin-bottom: 0.5rem; }
+.summary h1 { font-size: 1.35rem; margin: 0.4rem 0; }
+.summary h2 { font-size: 1.1rem; margin: 0.9rem 0 0.3rem; border-bottom: 1px solid #999; padding-bottom: 0.1rem; }
+.summary p { margin: 0.3rem 0; }
+.summary .sub { color: #333; font-style: italic; margin: 0.2rem 0; }
+.summary ul { margin: 0.2rem 0; padding-left: 1.2rem; }
+.summary li { margin: 0.2rem 0; }
+.summary table { border-collapse: collapse; width: 100%; font-size: 0.85rem; margin: 0.3rem 0; }
+.summary th, .summary td { border: 1px solid #999; padding: 0.2rem 0.3rem; text-align: left; vertical-align: top; }
+.summary th { background: #eee; }
+.summary .small-table { font-size: 0.78rem; }
+.summary footer { border-top: 2px solid #000; margin-top: 1rem; padding-top: 0.4rem; font-size: 0.85rem; }
+
+@media print {
+  .no-print { display: none !important; }
+  html, html.large, html:not(.large) { font-size: 11pt; }
+  main { max-width: none; padding: 0; }
+  .summary { font-size: 10pt; }
+  .summary h1 { font-size: 15pt; }
+  .summary h2 { font-size: 12pt; break-after: avoid; }
+  .summary tr, .summary li { break-inside: avoid; }
+  .example-banner { border: 2px dashed #000; background: none; }
+  @page { margin: 14mm; }
+}
+.summary table.glance td:not(:first-child) { font-weight: 700; }

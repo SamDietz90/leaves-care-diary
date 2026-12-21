@@ -1,8 +1,8 @@
 /* Service worker: keeps a copy of the app's files on the phone,
    so the app opens even without internet. It never touches the diary data.
    When online, it always fetches the newest version of the app first. */
-const CACHE = 'care-diary-v11';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'trends.js', 'manifest.webmanifest',
+const CACHE = 'care-diary-v12';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'trends.js', 'summary.js', 'manifest.webmanifest',
                'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {

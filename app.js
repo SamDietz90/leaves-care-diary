@@ -6,7 +6,7 @@
    Nothing is ever sent over the internet.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '2.3';
+const APP_VERSION = '3.0';
 
 /* ---------------------------------------------------------------------
    1. SAVING AND LOADING
@@ -417,6 +417,7 @@ function renderHome() {
       <button class="plain" id="falls">Past falls</button>
       <button class="plain" id="trends">Trends</button>
     </div>
+    <button class="secondary" id="summary">Doctor Summary</button>
     <button class="plain" id="settings">Settings and backup</button>
     ${backupNote}
     <p class="small center">Private: everything stays on this device.<br>Version ${APP_VERSION}</p>
@@ -430,7 +431,8 @@ function renderHome() {
   on('goBackup', renderSettings);
   on('recordFall', () => startFall({ onCancel: renderHome, onDone: renderHome }));
   on('falls', renderFalls);
-  on('trends', () => renderTrends()); // defined in trends.js, which loads after this file
+  on('trends', () => renderTrends());
+  on('summary', () => renderSummary()); // defined in summary.js // defined in trends.js, which loads after this file
 }
 
 /* ---------------------------------------------------------------------
@@ -1081,6 +1083,11 @@ function renderSettings() {
     <h1>Settings and backup</h1>
     <button class="plain" id="back">◀ Back to start</button>
 
+    <h2>Name on the Doctor Summary</h2>
+    <p class="small">Optional. Shown only on the printed summary. Saved only on this device. Leave blank to show “Patient”.</p>
+    <input type="text" id="sumName" class="text-in" autocomplete="off" value="${esc(db.settings.summaryName || '')}" aria-label="Name to show on the summary">
+    <button class="secondary" id="saveName">Save name</button>
+
     <h2>Text size</h2>
     <button class="choice${db.settings.largeText ? '' : ' selected'}" id="sizeNormal">Large</button>
     <button class="choice${db.settings.largeText ? ' selected' : ''}" id="sizeLarge">Extra large</button>
@@ -1101,6 +1108,11 @@ function renderSettings() {
 
   on('back', renderHome);
   on('back2', renderHome);
+  on('saveName', () => {
+    db.settings.summaryName = document.getElementById('sumName').value.trim();
+    saveData();
+    alert(db.settings.summaryName ? 'Saved. The summary will show this name.' : 'Name removed. The summary will show “Patient”.');
+  });
   on('sizeNormal', () => { db.settings.largeText = false; saveData(); applySettings(); renderSettings(); });
   on('sizeLarge', () => { db.settings.largeText = true; saveData(); applySettings(); renderSettings(); });
   on('backupShare', () => backup(true));

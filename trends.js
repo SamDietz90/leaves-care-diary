@@ -539,5 +539,10 @@ function makeExampleData() {
   if (checkins[er1]) { checkins[er1].events = { er: true }; checkins[er1].eventsNote = 'Trouble breathing'; }
   falls.push({ id: 'exer', kind: 0, date: er2, period: 3, place: 1, activity: 3, hurt: 2, getUp: 2, care: 3, complete: true });
   if (checkins[hosp]) { checkins[hosp].events = { hospital: true }; checkins[hosp].eventsNote = 'Kept overnight for observation'; }
+  const inf = daysAgo(55), med = daysAgo(53);
+  if (checkins[inf]) checkins[inf].events = { infection: true, doctor: true };
+  if (checkins[med]) { checkins[med].events = { newMed: true }; checkins[med].eventsNote = 'New water pill'; }
+  const losses = [[70, 'Could not get into the bathtub'], [33, 'Could not manage the stairs to the bedroom'], [12, 'Could not hold a cup with one hand']];
+  for (const [n, text] of losses) if (checkins[daysAgo(n)]) checkins[daysAgo(n)].newLoss = text;
   return { checkins, falls };
 }
