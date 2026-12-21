@@ -51,6 +51,10 @@ function average(entries, fn) {
   return n ? { v: sum / n, n } : null;
 }
 const amountPct = (v) => (v === undefined ? undefined : (4 - v) * 25); // All=100% … None=0%
+// Glasses a day: middle of each answer (8 or more, 6-7, 4-5, 2-3, 1 or none)
+const GLASS_MID = [8, 6.5, 4.5, 2.5, 0.5];
+const glassesOf = (e) => (e.glasses === undefined ? undefined : GLASS_MID[e.glasses]);
+const glassText = (g) => { const r = Math.round(g * 2) / 2; return r + (r === 1 ? ' glass' : ' glasses'); };
 function adlHelpCount(e) {
   if (!e.adl) return undefined;
   const vals = ADL_TASKS.map(([k]) => e.adl[k]).filter((v) => v !== undefined);
@@ -146,10 +150,16 @@ function trendNotes(data, range) {
     const a = average(recent, (e) => amountPct(e[key])), b = average(base, (e) => amountPct(e[key]));
     if (!a || !b || a.n < MIN || b.n < MIN) return;
     if (amountWord(a.v) === amountWord(b.v)) return;
-    notes.push({ size: Math.abs(a.v - b.v) / 100, text: `${verb} ${amountWord(a.v)} of their usual amount on average ${recentWord}, compared to ${amountWord(b.v)} ${range.baseWord}.` });
+    notes.push({ key: true, size: Math.abs(a.v - b.v) / 100, text: `${verb} ${amountWord(a.v)} of the food served, on average, ${recentWord}, compared to ${amountWord(b.v)} ${range.baseWord}.` });
   };
   compareAmount('ate', 'Ate');
-  compareAmount('drank', 'Drank');
+  {
+    const a = average(recent, glassesOf), b = average(base, glassesOf);
+    if (a && b && a.n >= MIN && b.n >= MIN && Math.abs(a.v - b.v) >= 1) {
+      notes.push({ key: true, size: Math.min(1, Math.abs(a.v - b.v) / 6),
+        text: `Drank about ${glassText(a.v)} a day on average ${recentWord}, compared to about ${glassText(b.v)} ${range.baseWord}.` });
+    }
+  }
 
   compareShare((e) => (e.inBed === undefined ? undefined : e.inBed >= 3),
     (now, then) => `Spent most of the day in bed or a chair ${now} ${recentWord}, compared to ${then} ${range.baseWord}.`);
@@ -210,7 +220,7 @@ function trendNotes(data, range) {
     notes.push({ key: true, size: 0.5, text: `In the last ${range.id === '1m' ? 'month' : range.label}: ${parts.join(' and ')}.` });
   }
 
-  // Falls, weight and ER/hospital first; then the biggest changes
+  // Falls, weight, eating, drinking and ER/hospital first; then the biggest changes
   notes.sort((a, b) => (b.key ? 1 : 0) - (a.key ? 1 : 0) || b.size - a.size);
   return { notes, enough: recent.length >= MIN && base.length >= MIN, recentN: recent.length, baseN: base.length };
 }
@@ -348,28 +358,37 @@ function renderTrends() {
   } else if (!t.notes.length) {
     notesHtml = '<p>No large changes found in this period.</p>';
   } else {
-    notesHtml = '<ul>' + t.notes.slice(0, 12).map((n) => `<li>${esc(n.text)}</li>`).join('') + '</ul>';
+    notesHtml = '<ul>' + t.notes.map((n) => `<li>${esc(n.text)}</li>`).join('') + '</ul>';
   }
 
-  // --- Everyday tasks
+  // --- Daily independence tasks (activities of daily living, "ADLs")
   const adl = perWeek.map((es) => average(es, adlHelpCount));
-  sections.push(`<h2>Everyday tasks</h2>
-    <p class="help">How many of the 6 everyday tasks they needed help with, on an average day.</p>
+  sections.push(`<h2>Daily independence tasks (ADLs)</h2>
+    <p class="help">How many of the 6 basic self-care tasks — bathing, dressing, using the toilet, feeding themselves, walking, and getting in or out of bed or a chair — they needed help with on a typical day. 0 = fully independent, 6 = needed help with all of them.</p>
     ${barChart('cAdl', weeks, [{ name: 'Tasks needing help', color: CHART_BLUE, values: adl.map((a) => (a ? a.v : null)) }],
       { max: 6, ticks: [0, 2, 4, 6], title: 'Everyday tasks needing help',
         tip: (i) => adl[i] ? `Week of ${weeks[i].label}: help with ${adl[i].v.toFixed(1)} of 6 tasks on average (${plural(adl[i].n, 'day', 'days')} recorded)` : `Week of ${weeks[i].label}: no check-ins` })}
     ${numbersTable(['Week of', 'Tasks needing help (avg)', 'Days recorded'], weeks.map((w, i) => [w.label, adl[i] ? adl[i].v.toFixed(1) : '—', adl[i] ? adl[i].n : 0]))}
     ${adlTaskTable(data, range)}`);
 
-  // --- Eating and drinking
-  for (const [key, title, desc] of [['ate', 'Eating', 'How much of their usual meals they ate, on average.'], ['drank', 'Drinking', 'How much they drank compared to usual, on average.']]) {
-    const a = perWeek.map((es) => average(es, (e) => amountPct(e[key])));
-    const cid = key === 'ate' ? 'cAte' : 'cDrank';
-    sections.push(`<h2>${title}</h2><p class="help">${desc} 100% = all, 50% = about half.</p>
-      ${barChart(cid, weeks, [{ name: title, color: CHART_BLUE, values: a.map((x) => (x ? x.v : null)) }],
-        { max: 100, ticks: [0, 50, 100], fmt: pct, title,
-          tip: (i) => a[i] ? `Week of ${weeks[i].label}: ${pct(a[i].v)} on average — “${amountWord(a[i].v)}” (${plural(a[i].n, 'day', 'days')} recorded)` : `Week of ${weeks[i].label}: no answers` })}
-      ${numbersTable(['Week of', 'Average', 'Days recorded'], weeks.map((w, i) => [w.label, a[i] ? pct(a[i].v) : '—', a[i] ? a[i].n : 0]))}`);
+  // --- Eating
+  {
+    const a = perWeek.map((es) => average(es, (e) => amountPct(e.ate)));
+    sections.push(`<h2>Eating</h2><p class="help">How much of the food served they ate, averaged over each week. 100% = all of it, 50% = about half, 0% = none.</p>
+      ${barChart('cAte', weeks, [{ name: 'Eating', color: CHART_BLUE, values: a.map((x) => (x ? x.v : null)) }],
+        { max: 100, ticks: [0, 50, 100], fmt: pct, title: 'Eating',
+          tip: (i) => a[i] ? `Week of ${weeks[i].label}: ate ${pct(a[i].v)} on average — “${amountWord(a[i].v)}” (${plural(a[i].n, 'day', 'days')} recorded)` : `Week of ${weeks[i].label}: no answers` })}
+      ${numbersTable(['Week of', 'Average eaten', 'Days recorded'], weeks.map((w, i) => [w.label, a[i] ? pct(a[i].v) : '—', a[i] ? a[i].n : 0]))}`);
+  }
+
+  // --- Drinking, in glasses a day
+  {
+    const g = perWeek.map((es) => average(es, glassesOf));
+    sections.push(`<h2>Drinking</h2><p class="help">About how many glasses they drank a day, averaged over each week. Water, juice, tea, coffee, milk and soup all count; one glass is about a cup (8 oz).</p>
+      ${barChart('cDrank', weeks, [{ name: 'Glasses a day', color: CHART_BLUE, values: g.map((x) => (x ? x.v : null)) }],
+        { max: 8, ticks: [0, 4, 8], title: 'Glasses a day',
+          tip: (i) => g[i] ? `Week of ${weeks[i].label}: about ${glassText(g[i].v)} a day (${plural(g[i].n, 'day', 'days')} recorded)` : `Week of ${weeks[i].label}: no answers` })}
+      ${numbersTable(['Week of', 'Glasses a day (avg)', 'Days recorded'], weeks.map((w, i) => [w.label, g[i] ? (Math.round(g[i].v * 10) / 10) : '—', g[i] ? g[i].n : 0]))}`);
   }
 
   // --- Weight
@@ -470,12 +489,14 @@ function adlTaskTable(data, range) {
   const base = entriesBetween(data, daysAgo(range.days - 1), daysAgo(range.days - W));
   const cell = (es, k) => {
     const s = share(es, (e) => (e.adl && e.adl[k] !== undefined ? e.adl[k] >= 1 : undefined));
-    return s ? `${s.yes} of ${s.n} days` : '—';
+    return s ? plural(s.yes, 'day', 'days') : '—';
   };
   const recentHead = W === 30 ? 'Last 30 days' : 'Last 2 weeks';
   const baseHead = range.id === '1m' ? '2 weeks before' : 'Start of the ' + range.label;
-  return numbersTable(['Needed help with', baseHead, recentHead],
-    ADL_TASKS.map(([k, words]) => [words.charAt(0).toUpperCase() + words.slice(1), cell(base, k), cell(recent, k)]))
+  // First row: how many days in each period have a check-in at all
+  const rows = [['Days with a check-in', `${base.length} of ${W}`, `${recent.length} of ${W}`]]
+    .concat(ADL_TASKS.map(([k, words]) => ['Needed help with ' + words, cell(base, k), cell(recent, k)]));
+  return numbersTable(['', baseHead, recentHead], rows)
     .replace('Show the numbers', 'Show each task');
 }
 
@@ -501,7 +522,7 @@ function makeExampleData() {
     e.energy = pick(0.6 + t * 1.6);
     e.inBed = Math.max(0, Math.min(4, Math.round(0.8 + t * 2.6 + (rnd() - 0.5) * 1.4)));
     e.ate = Math.max(0, Math.min(4, Math.round(0.6 + t * 2.0 + (rnd() - 0.5) * 1.2)));
-    e.drank = Math.max(0, Math.min(4, Math.round(0.4 + t * 1.6 + (rnd() - 0.5) * 1.2)));
+    e.glasses = Math.max(0, Math.min(4, Math.round(0.8 + t * 2.0 + (rnd() - 0.5) * 1.2)));
     e.breath = pick(0.6 + t * 1.4); e.pain = pick(0.8 + t * 0.9); e.sleep = pick(0.8 + t * 0.8);
     e.confusion = pick(0.1 + t * 1.3);
     e.caregiverDay = Math.max(0, Math.min(2, Math.round(0.2 + t * 1.3 + (rnd() - 0.5))));

@@ -213,3 +213,4 @@ details.numbers table { border-collapse: collapse; width: 100%; font-size: 0.9re
 details.numbers th, details.numbers td { border-bottom: 1px solid #ccc; padding: 0.25rem 0.3rem; text-align: left; }
 .example-banner { background: #fff4d6; border: 3px dashed #8a5a00; border-radius: 0.6rem; padding: 0.5rem 0.7rem; font-weight: 800; margin: 0.4rem 0; }
 .seg button { font-size: 0.95rem; padding: 0.3rem 0.2rem; white-space: nowrap; }
+details.numbers td:not(:first-child), details.numbers th:not(:first-child) { white-space: nowrap; }

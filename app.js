@@ -6,7 +6,7 @@
    Nothing is ever sent over the internet.
    ===================================================================== */
 'use strict';
-const APP_VERSION = '2.2';
+const APP_VERSION = '2.3';
 
 /* ---------------------------------------------------------------------
    1. SAVING AND LOADING
@@ -145,7 +145,12 @@ const STEPS = {
                options: [{ v: 0, label: 'Very little — up most of the day' }, { v: 1, label: 'A few hours' }, { v: 2, label: 'About half the day' }, { v: 3, label: 'Most of the day' }, { v: 4, label: 'All day, or nearly' }] },
 
   ate:       { type: 'choice', key: 'ate',   short: 'Ate',   title: () => 'How much of their meals did they eat?', options: AMOUNT_OPTIONS },
-  drank:     { type: 'choice', key: 'drank', short: 'Drank', title: () => 'How much did they drink, compared to usual?', options: AMOUNT_OPTIONS },
+  // Older versions asked "compared to usual"; kept so those answers still show
+  drank:     { type: 'choice', key: 'drank', short: 'Drank (compared to usual)', title: () => 'How much did they drink, compared to usual?', options: AMOUNT_OPTIONS },
+  glasses:   { type: 'choice', key: 'glasses', short: 'Drank',
+               title: (d) => `About how many glasses did they drink ${dayWord(d)}?`,
+               help: () => 'Count water, juice, tea, coffee, milk and soup. One glass is about a cup (8 oz).',
+               options: [{ v: 0, label: '8 or more' }, { v: 1, label: '6 or 7' }, { v: 2, label: '4 or 5' }, { v: 3, label: '2 or 3' }, { v: 4, label: '1 or none' }] },
 
   weight:    { type: 'number', key: 'weight', short: 'Weight',
                title: () => 'Weight',
@@ -191,7 +196,7 @@ const STEPS = {
 };
 
 const FULL_FLOW = ['overall', 'bathing', 'dressing', 'toilet', 'eating', 'walking', 'transfers',
-  'energy', 'inBed', 'ate', 'drank', 'weight', 'breath', 'pain', 'sleep', 'confusion',
+  'energy', 'inBed', 'ate', 'glasses', 'weight', 'breath', 'pain', 'sleep', 'confusion',
   'accidents', 'swallowing', 'mood', 'newLoss', 'events', 'falls', 'caregiver', 'note'];
 
 // The short check-in, for days when there's no time or energy for the full one
@@ -822,7 +827,9 @@ function renderReview() {
   const e = wiz.entry;
   // Show every answered question, plus all questions of the way this day is being filled in.
   // Nothing that was answered is ever hidden.
-  const shown = FULL_FLOW.filter((id) => wiz.flow.includes(id) || isAnswered(e, id));
+  const all = FULL_FLOW.slice();
+  all.splice(all.indexOf('glasses') + 1, 0, 'drank'); // older "compared to usual" answer, if any
+  const shown = all.filter((id) => wiz.flow.includes(id) || isAnswered(e, id));
   const rows = shown.map((id) => `
     <div class="review-row">
       <div><div class="label">${esc(STEPS[id].short)}</div><div class="value">${esc(answerText(id, e))}</div>
