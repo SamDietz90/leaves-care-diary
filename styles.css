@@ -1,0 +1,160 @@
+/* ===== Daily Care Diary — look and feel =====
+   Big text, big buttons, strong contrast. */
+
+:root {
+  --fg: #000;
+  --bg: #fff;
+  --primary: #0b3d91;      /* dark blue */
+  --primary-fg: #fff;
+  --soft: #eef2fa;         /* very light blue */
+  --muted: #333;
+  --warn-bg: #fff4d6;
+  --warn-border: #8a5a00;
+  --done: #0b5d1e;         /* dark green, always paired with a ✓ symbol */
+}
+
+html { font-size: 22px; }
+html.large { font-size: 28px; }
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  line-height: 1.4;
+  -webkit-text-size-adjust: 100%;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 3rem;
+}
+
+h1 { font-size: 1.6rem; margin: 0.4rem 0 0.8rem; line-height: 1.2; }
+h2 { font-size: 1.35rem; margin: 0.6rem 0; line-height: 1.25; }
+p  { margin: 0.5rem 0; }
+
+.date-banner {
+  background: var(--soft);
+  border: 2px solid var(--primary);
+  border-radius: 0.6rem;
+  padding: 0.5rem 0.8rem;
+  font-weight: 700;
+  margin-bottom: 0.6rem;
+}
+
+.progress { color: var(--muted); font-size: 0.9rem; margin: 0.2rem 0; }
+.progress-bar { height: 0.5rem; background: #ccc; border-radius: 1rem; overflow: hidden; margin-bottom: 0.8rem; }
+.progress-bar > div { height: 100%; background: var(--primary); }
+
+.help { color: var(--muted); font-size: 1rem; }
+
+/* ----- Buttons ----- */
+button, .button {
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+  min-height: 3.2rem;
+  width: 100%;
+  display: block;
+  margin: 0.6rem 0;
+  padding: 0.6rem 1rem;
+  border-radius: 0.7rem;
+  border: 3px solid var(--primary);
+  background: var(--primary);
+  color: var(--primary-fg);
+  cursor: pointer;
+  text-align: center;
+  touch-action: manipulation; /* no double-tap zoom delay */
+}
+button.secondary { background: var(--bg); color: var(--primary); }
+button.plain     { background: var(--bg); color: var(--fg); border-color: #555; font-weight: 600; }
+button.huge      { min-height: 5rem; font-size: 1.3rem; }
+button:focus-visible { outline: 4px solid #f0a000; outline-offset: 3px; }
+button:disabled { opacity: 0.5; }
+
+/* Answer choices */
+.choice {
+  background: var(--bg);
+  color: var(--fg);
+  border: 3px solid #000;
+  text-align: left;
+  font-weight: 600;
+  padding-left: 3rem;
+  position: relative;
+}
+.choice::before {
+  content: "";
+  position: absolute; left: 0.8rem; top: 50%;
+  width: 1.4rem; height: 1.4rem; margin-top: -0.7rem;
+  border: 3px solid #000; border-radius: 50%;
+  background: #fff;
+}
+.choice.selected { background: var(--primary); color: #fff; border-color: var(--primary); }
+.choice.selected::before { content: "✓"; color: var(--primary); font-weight: 900; text-align: center; line-height: 1.2rem; font-size: 1.1rem; }
+
+.toggle.selected::before { border-radius: 0.3rem; }
+.toggle::before { border-radius: 0.3rem; }
+
+.nav-row { display: flex; gap: 0.6rem; margin-top: 1rem; }
+.nav-row > button { flex: 1; }
+
+/* ----- Inputs ----- */
+textarea, input[type="number"], input[type="date"] {
+  font: inherit;
+  font-size: 1.1rem;
+  width: 100%;
+  padding: 0.6rem;
+  border: 3px solid #000;
+  border-radius: 0.6rem;
+  background: #fff;
+  color: #000;
+}
+textarea { min-height: 6rem; }
+.weight-row { display: flex; align-items: center; gap: 0.6rem; }
+.weight-row input { flex: 1; font-size: 1.5rem; }
+.weight-row span { font-size: 1.3rem; font-weight: 700; }
+label.field { display: block; font-weight: 700; margin-top: 0.8rem; }
+
+/* ----- Cards, lists ----- */
+.card {
+  border: 2px solid #000;
+  border-radius: 0.7rem;
+  padding: 0.6rem 0.9rem;
+  margin: 0.6rem 0;
+}
+.notice {
+  background: var(--warn-bg);
+  border: 2px solid var(--warn-border);
+  border-radius: 0.7rem;
+  padding: 0.6rem 0.9rem;
+  margin: 0.6rem 0;
+}
+.done-badge { color: var(--done); font-weight: 800; }
+
+.review-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 0.6rem;
+  border-bottom: 1px solid #999; padding: 0.5rem 0;
+}
+.review-row .label { font-weight: 700; }
+.review-row .value { color: var(--muted); }
+.review-row button { width: auto; min-height: 2.6rem; margin: 0; font-size: 0.95rem; padding: 0.3rem 0.8rem; }
+
+.day-list button {
+  display: flex; justify-content: space-between; align-items: center;
+  text-align: left; background: #fff; color: #000; border: 2px solid #000;
+}
+.day-list .status { font-weight: 800; font-size: 0.95rem; }
+.status.missing { color: #8a1a1a; }
+.status.partial { color: #8a5a00; }
+.status.ok { color: var(--done); }
+
+.small { font-size: 0.85rem; color: var(--muted); }
+.center { text-align: center; }
+.big-check { font-size: 4rem; color: var(--done); text-align: center; margin: 0.5rem 0 0; }
+
+/* Headings get focus for screen readers when a new screen opens; no visible box needed */
+h1:focus, h2:focus { outline: none; }
